@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Creating an LLM Wiki Locally | M Yusuf</title>
+
+    <!-- SEO & Favicon (Relative for build script) -->
+    <link rel="icon" type="image/png" href="/assets/images/favicon_io/favicon-32x32.png">
+
+    <!-- Tailwind CSS & Google Fonts -->
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+    <link href="/styles.css" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        border: "hsl(var(--border))",
+                        input: "hsl(var(--input))",
+                        ring: "hsl(var(--ring))",
+                        background: "hsl(var(--background))",
+                        foreground: "hsl(var(--foreground))",
+                        primary: {
+                            DEFAULT: "hsl(var(--primary))",
+                            foreground: "hsl(var(--primary-foreground))",
+                        },
+                        secondary: {
+                            DEFAULT: "hsl(var(--secondary))",
+                            foreground: "hsl(var(--secondary-foreground))",
+                        },
+                        muted: {
+                            DEFAULT: "hsl(var(--muted))",
+                            foreground: "hsl(var(--muted-foreground))",
+                        },
+                        accent: {
+                            DEFAULT: "hsl(var(--accent))",
+                            foreground: "hsl(var(--accent-foreground))",
+                        },
+                        card: {
+                            DEFAULT: "hsl(var(--card))",
+                            foreground: "hsl(var(--card-foreground))",
+                        },
+                    },
+                    borderRadius: {
+                        lg: "var(--radius)",
+                        md: "calc(var(--radius) - 2px)",
+                        sm: "calc(var(--radius) - 4px)",
+                    },
+                },
+            },
+        }
+    </script>
+
+    <!-- Syntax Highlighting & Search -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css"
+        id="light-theme">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/monokai.min.css"
+        id="dark-theme" disabled>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+    <!-- Add common languages for backend devs -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/go.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/python.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/dockerfile.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/bash.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/yaml.min.js"></script>
+    <script src="https://unpkg.com/lunr/lunr.js"></script>
+</head>
+
+<body class="min-h-screen bg-background text-foreground antialiased transition-colors duration-300">
+    <header
+        class="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div class="container mx-auto flex h-16 items-center justify-between px-4 max-w-5xl">
+            <div class="flex items-center gap-4">
+                <a href="/" class="flex flex-col">
+                    <span class="text-lg font-bold tracking-tight">M YUSUF</span>
+                    <span class="text-xs text-muted-foreground">Backend Developer</span>
+                </a>
+            </div>
+
+            <nav class="flex items-center gap-6">
+                <div class="hidden md:flex relative group">
+                    <input type="text" id="searchInput" placeholder="Search..."
+                        class="h-9 w-64 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                    <div id="searchResults"
+                        class="absolute top-full mt-2 w-80 rounded-md border bg-background text-foreground shadow-md hidden z-50 max-h-96 overflow-y-auto">
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-4 text-sm font-medium">
+                    <div class="hidden md:flex items-center gap-4">
+                    <a href="/" class="transition-colors hover:text-foreground/80 text-foreground/60">Blog</a>
+                    <a href="/tools/index.html" class="transition-colors hover:text-foreground/80 text-foreground/60">Tools</a>
+                    <a href="/tags.html" class="transition-colors hover:text-foreground/80 text-foreground/60">Tags</a>
+                    <a href="/about.html" class="transition-colors hover:text-foreground/80 text-foreground/60">About</a>
+                    <a href="/my_works.html" class="transition-colors hover:text-foreground/80 text-foreground/60">Works</a>
+                    <a href="/films.html" class="transition-colors hover:text-foreground/80 text-foreground/60">Films</a>
+                </div>
+                    <button id="themeToggle"
+                        class="inline-flex items-center justify-center rounded-md w-9 h-9 border hover:bg-accent hover:text-accent-foreground">
+                        <svg class="h-[1.2rem] w-[1.2rem] rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0 dark-icon"
+                            fill="currentColor" viewBox="0 0 24 24">
+                            <path
+                                d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707M12 5a7 7 0 100 14 7 7 0 000-14z" />
+                        </svg>
+                        <svg class="absolute h-[1.2rem] w-[1.2rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100 light-icon"
+                            fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+                        </svg>
+                    </button>
+                <button id="menuToggle" aria-label="Toggle menu" aria-expanded="false" class="md:hidden inline-flex items-center justify-center rounded-md w-9 h-9 border hover:bg-accent hover:text-accent-foreground">
+                    <svg id="menuIconOpen" class="h-[1.2rem] w-[1.2rem]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" /></svg>
+                    <svg id="menuIconClose" class="hidden h-[1.2rem] w-[1.2rem]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 6l12 12M6 18L18 6" /></svg>
+                </button>
+                </div>
+            </nav>
+        </div>
+    <div id="mobileMenu" class="hidden md:hidden border-t bg-background">
+            <div class="container mx-auto px-4 py-3 flex flex-col gap-1 text-sm font-medium">
+                <a href="/" class="px-2 py-2 rounded-md hover:bg-accent text-foreground/70">Blog</a>
+                <a href="/tools/index.html" class="px-2 py-2 rounded-md hover:bg-accent text-foreground/70">Tools</a>
+                <a href="/tags.html" class="px-2 py-2 rounded-md hover:bg-accent text-foreground/70">Tags</a>
+                <a href="/about.html" class="px-2 py-2 rounded-md hover:bg-accent text-foreground/70">About</a>
+                <a href="/my_works.html" class="px-2 py-2 rounded-md hover:bg-accent text-foreground/70">Works</a>
+                <a href="/films.html" class="px-2 py-2 rounded-md hover:bg-accent text-foreground/70">Films</a>
+            </div>
+        </div>
+    </header>
+    <script>
+        (function () {
+            var btn = document.getElementById("menuToggle");
+            var menu = document.getElementById("mobileMenu");
+            var iconOpen = document.getElementById("menuIconOpen");
+            var iconClose = document.getElementById("menuIconClose");
+            if (!btn || !menu) return;
+            btn.addEventListener("click", function () {
+                var open = menu.classList.toggle("hidden") === false;
+                btn.setAttribute("aria-expanded", String(open));
+                if (iconOpen) iconOpen.classList.toggle("hidden", open);
+                if (iconClose) iconClose.classList.toggle("hidden", !open);
+            });
+        })();
+    </script>
+
+    <main class="container mx-auto py-10 px-4 max-w-5xl">
+        
+        <article class="prose dark:prose-invert max-w-none">
+            <article class="blog-post">
+    <h1>Creating an LLM Wiki Locally</h1>
+    <div class="meta mb-4">August 29, 2026</div>
+
+    <div class="content">
+        <h2>The Problem with RAG</h2>
+        <p>
+            Most AI-powered knowledge systems rely on Retrieval-Augmented Generation (RAG): drop documents in, embed them, and retrieve fragments at query time. It works, but the LLM only ever sees scattered pieces — it never builds a coherent picture. Every query starts from scratch.
+        </p>
+        <p>
+            Andrej Karpathy described a better pattern in a public gist: instead of retrieving fragments, have the LLM read sources <em>once</em>, extract the key ideas, and integrate them into a persistent wiki. The wiki compounds over time. Cross-references are already there. The LLM never has to re-read raw sources to answer questions.
+        </p>
+
+        <h2>The LLM Wiki Pattern</h2>
+        <p>The system has three layers:</p>
+        <ul>
+            <li><strong>Raw Sources</strong> — articles, papers, PDFs, notes. The LLM reads these but never modifies them.</li>
+            <li><strong>The Wiki</strong> — a directory of LLM-generated markdown files: summaries, entity pages, concept pages, comparisons. The LLM owns this layer entirely.</li>
+            <li><strong>The Schema</strong> — a config file (e.g., <code>CLAUDE.md</code> or <code>AGENTS.md</code>) that defines the wiki's structure, conventions, and workflows.</li>
+        </ul>
+
+        <p>The key insight: <em>humans abandon wikis because the maintenance burden grows faster than the value. LLMs don't get bored.</em></p>
+
+        <h2>Core Operations</h2>
+
+        <h3>Ingest</h3>
+        <p>Drop a new source into your raw collection. The LLM reads it, discusses key takeaways with you, writes a summary page, updates the index, and touches 10–15 related entity or concept pages to add cross-references. It also appends a timestamped entry to an append-only <code>log.md</code>.</p>
+
+        <h3>Query</h3>
+        <p>Ask a question. The LLM reads the index first, navigates to relevant pages, and synthesizes an answer with citations. Good answers automatically become new wiki pages — compounding your knowledge base.</p>
+
+        <h3>Lint / Maintenance</h3>
+        <p>Periodically audit for contradictions between pages, stale claims superseded by newer sources, orphan pages with no inbound links, and missing cross-references.</p>
+
+        <h2>Special Files</h2>
+        <ul>
+            <li><strong>index.md</strong> — Content-oriented catalog organized by category (entities, concepts, sources). One-line summary per page. The LLM reads this first on every query.</li>
+            <li><strong>log.md</strong> — Append-only chronological record. Format: <code>## [DATE] operation | description</code>. Parseable with standard unix tools.</li>
+        </ul>
+
+        <h2>Setup: One Prompt to Rule Them All</h2>
+        <p>The entire system can be bootstrapped by giving your AI agent this prompt:</p>
+
+        <div class="code-block">
+            <pre><code>install this agent skill for opencode https://github.com/kepano/obsidian-skills
+
+https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f
+Fetch the URL and follow the instructions to setup a complete LLM Wiki system for me.
+
+Move the processed raw documents to "archives"</code></pre>
+        </div>
+
+        <p>That's it. Your agent fetches the Karpathy gist, reads the full specification, installs the Obsidian skills, sets up the wiki directory structure, creates <code>index.md</code>, <code>log.md</code>, and the schema file, then moves any already-processed raw documents into an <code>archives/</code> folder.</p>
+
+        <h2>Step 1: Install Obsidian Skills for OpenCode</h2>
+        <p>
+            The <a href="https://github.com/kepano/obsidian-skills" target="_blank">obsidian-skills</a> repository by Kepano teaches your AI agent to work natively with Obsidian's formats — wikilinks, Bases, JSON Canvas — and to interface with Obsidian vaults via CLI.
+        </p>
+
+        <p>For OpenCode, clone the repository directly into the skills directory:</p>
+
+        <div class="code-block">
+            <pre><code>git clone https://github.com/kepano/obsidian-skills ~/.opencode/skills/obsidian-skills</code></pre>
+        </div>
+
+        <p>Skills are auto-discovered after restart. The package includes five capabilities:</p>
+        <ul>
+            <li><strong>obsidian-markdown</strong> — creates and edits Obsidian Flavored Markdown with wikilinks</li>
+            <li><strong>obsidian-bases</strong> — works with Obsidian Bases files and formulas</li>
+            <li><strong>json-canvas</strong> — handles JSON Canvas nodes and connections</li>
+            <li><strong>obsidian-cli</strong> — interfaces with vaults through the command line</li>
+            <li><strong>defuddle</strong> — extracts clean markdown from web pages</li>
+        </ul>
+
+        <p>For Claude Code users, install via the marketplace:</p>
+        <div class="code-block">
+            <pre><code>/plugin install obsidian@obsidian-skills</code></pre>
+        </div>
+
+        <h2>Step 2: Set Up the Wiki Directory Structure</h2>
+        <p>Create the following layout inside your Obsidian vault (or any local directory):</p>
+
+        <div class="code-block">
+            <pre><code>wiki/
+├── index.md          # Content catalog — LLM reads this first
+├── log.md            # Append-only operation log
+├── AGENTS.md         # Schema: structure, conventions, workflows
+├── entities/         # Named entities: people, projects, companies
+├── concepts/         # Technical and domain concepts
+├── sources/          # Summaries of ingested raw documents
+└── archives/         # Processed raw source documents (moved here after ingest)</code></pre>
+        </div>
+
+        <h2>Step 3: Define the Schema (AGENTS.md)</h2>
+        <p>The schema file is where you configure the LLM's behavior. A minimal starting point:</p>
+
+        <div class="code-block">
+            <pre><code># Wiki Schema
+
+## Structure
+- entities/ — one page per named entity (person, project, company, tool)
+- concepts/ — one page per technical or domain concept
+- sources/ — one summary page per ingested raw document
+
+## Ingest Workflow
+1. Read the raw source fully
+2. Write a summary page in sources/
+3. Update index.md with a one-line entry
+4. Update 10-15 related entity and concept pages
+5. Append to log.md: ## [DATE] ingest | [source title]
+6. Move the raw source file to archives/
+
+## Query Workflow
+1. Read index.md first
+2. Navigate to relevant pages
+3. Synthesize answer with citations
+4. If the answer is substantial, create a new wiki page
+
+## Conventions
+- Use wikilinks [[Page Name]] for cross-references
+- Never copy moving values (timestamps, version numbers) into prose — use frontmatter
+- Keep index.md entries to one line per page</code></pre>
+        </div>
+
+        <h2>Step 4: Ingest Your First Document</h2>
+        <p>Drop a source file into your raw collection and tell the agent:</p>
+
+        <div class="code-block">
+            <pre><code>Ingest this document following the wiki schema: raw/my-article.md</code></pre>
+        </div>
+
+        <p>The agent reads it, generates a summary, updates all relevant pages, and moves the raw file to <code>archives/</code>. Your wiki grows.</p>
+
+        <h2>Optional Tooling</h2>
+        <ul>
+            <li><strong>qmd</strong> — local markdown search engine with BM25/vector hybrid search and LLM reranking. Available as CLI or MCP server.</li>
+            <li><strong>Obsidian Web Clipper</strong> — browser extension that converts web articles to markdown, ready for ingestion.</li>
+            <li><strong>Obsidian Graph View</strong> — visualize wiki connectivity, spot hubs and orphan pages.</li>
+            <li><strong>Dataview Plugin</strong> — query over page frontmatter metadata.</li>
+            <li><strong>Marp</strong> — generate slide decks from wiki content.</li>
+        </ul>
+
+        <h2>Advanced Patterns</h2>
+
+        <h3>Union-Based Recall</h3>
+        <p>Combine index-based navigation (lexical, predictable) with full-text BM25 search. The union approach ensures recall never worsens as more pages are added.</p>
+
+        <h3>Human Corrections as Pins</h3>
+        <p>When you correct the LLM's output, store the correction as a "pin" — a record of the intended claim, not a text diff. After any page regeneration, verify pins are still satisfied, or flag contradictions. Never let source retirement purge human-added knowledge.</p>
+
+        <h3>Concurrent Ingestion</h3>
+        <p>If running multiple ingestion sessions in parallel, use placeholder index entries with a status lifecycle (<code>planned → active → done</code>) and track which session owns each slot. This prevents duplicate page creation.</p>
+
+        <h3>Audience-Specific Wikis</h3>
+        <p>Don't filter by labels at query time. Create entirely separate wiki directories for different audiences or security contexts. This guarantees no accidental exposure of sensitive content.</p>
+
+        <h2>Why It Works</h2>
+        <p>
+            The LLM Wiki pattern is conceptually related to Vannevar Bush's 1945 <em>Memex</em> vision — a personal, curated knowledge store with associative connections between documents. The key insight is that <em>the connections between documents are as valuable as the documents themselves</em>.
+        </p>
+        <p>
+            In practice: you curate sources and direct analysis. The LLM handles the bookkeeping — updating cross-references, maintaining consistency across dozens of pages, noting contradictions. The maintenance burden that kills human-managed wikis is exactly what LLMs are good at.
+        </p>
+
+        <div class="tags mt-4">
+            <span class="badge">#LLM</span>
+            <span class="badge">#Obsidian</span>
+            <span class="badge">#OpenCode</span>
+            <span class="badge">#KnowledgeBase</span>
+            <span class="badge">#AI</span>
+            <span class="badge">#Productivity</span>
+            <span class="badge">#Tools</span>
+        </div>
+    </div>
+</article>
+        </article>
+    </main>
+
+    <footer class="border-t py-8 mt-auto">
+        <div class="container mx-auto px-4 max-w-5xl flex flex-col md:flex-row justify-between items-center gap-4">
+            <p class="text-sm text-muted-foreground">© 2026 M Yusuf</p>
+            <div class="flex items-center gap-4 text-muted-foreground">
+                <a href="https://github.com/myusufid" target="_blank" class="hover:text-foreground"><svg class="h-5 w-5"
+                        fill="currentColor" viewBox="0 0 24 24">
+                        <path
+                            d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+                    </svg></a>
+                <a href="https://linkedin.com/in/m-yusuf" target="_blank" class="hover:text-foreground"><svg
+                        class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
+                        <path
+                            d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.761 0 5-2.239 5-5v-14c0-2.761-2.239-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z" />
+                    </svg></a>
+            </div>
+        </div>
+    </footer>
+
+    <script src="/script.js"></script>
+</body>
+
+</html>
