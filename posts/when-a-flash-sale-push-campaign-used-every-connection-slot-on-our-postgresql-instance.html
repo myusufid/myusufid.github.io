@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>When a Flash-Sale Push Campaign Used Every Connection Slot on Our PostgreSQL Instance | M Yusuf</title>
+
+    <!-- SEO & Favicon (Relative for build script) -->
+    <link rel="icon" type="image/png" href="/assets/images/favicon_io/favicon-32x32.png">
+
+    <!-- Tailwind CSS & Google Fonts -->
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+    <link href="/styles.css" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        border: "hsl(var(--border))",
+                        input: "hsl(var(--input))",
+                        ring: "hsl(var(--ring))",
+                        background: "hsl(var(--background))",
+                        foreground: "hsl(var(--foreground))",
+                        primary: {
+                            DEFAULT: "hsl(var(--primary))",
+                            foreground: "hsl(var(--primary-foreground))",
+                        },
+                        secondary: {
+                            DEFAULT: "hsl(var(--secondary))",
+                            foreground: "hsl(var(--secondary-foreground))",
+                        },
+                        muted: {
+                            DEFAULT: "hsl(var(--muted))",
+                            foreground: "hsl(var(--muted-foreground))",
+                        },
+                        accent: {
+                            DEFAULT: "hsl(var(--accent))",
+                            foreground: "hsl(var(--accent-foreground))",
+                        },
+                        card: {
+                            DEFAULT: "hsl(var(--card))",
+                            foreground: "hsl(var(--card-foreground))",
+                        },
+                    },
+                    borderRadius: {
+                        lg: "var(--radius)",
+                        md: "calc(var(--radius) - 2px)",
+                        sm: "calc(var(--radius) - 4px)",
+                    },
+                },
+            },
+        }
+    </script>
+
+    <!-- Syntax Highlighting & Search -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css"
+        id="light-theme">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/monokai.min.css"
+        id="dark-theme" disabled>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+    <!-- Add common languages for backend devs -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/go.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/python.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/dockerfile.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/bash.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/yaml.min.js"></script>
+    <script src="https://unpkg.com/lunr/lunr.js"></script>
+</head>
+
+<body class="min-h-screen bg-background text-foreground antialiased transition-colors duration-300">
+    <header
+        class="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div class="container mx-auto flex h-16 items-center justify-between px-4 max-w-5xl">
+            <div class="flex items-center gap-4">
+                <a href="/" class="flex flex-col">
+                    <span class="text-lg font-bold tracking-tight">M YUSUF</span>
+                    <span class="text-xs text-muted-foreground">Backend Developer</span>
+                </a>
+            </div>
+
+            <nav class="flex items-center gap-6">
+                <div class="hidden md:flex relative group">
+                    <input type="text" id="searchInput" placeholder="Search..."
+                        class="h-9 w-64 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                    <div id="searchResults"
+                        class="absolute top-full mt-2 w-80 rounded-md border bg-background text-foreground shadow-md hidden z-50 max-h-96 overflow-y-auto">
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-4 text-sm font-medium">
+                    <div class="hidden md:flex items-center gap-4">
+                    <a href="/" class="transition-colors hover:text-foreground/80 text-foreground/60">Blog</a>
+                    <a href="/tools/index.html" class="transition-colors hover:text-foreground/80 text-foreground/60">Tools</a>
+                    <a href="/tags.html" class="transition-colors hover:text-foreground/80 text-foreground/60">Tags</a>
+                    <a href="/about.html" class="transition-colors hover:text-foreground/80 text-foreground/60">About</a>
+                    <a href="/my_works.html" class="transition-colors hover:text-foreground/80 text-foreground/60">Works</a>
+                    <a href="/films.html" class="transition-colors hover:text-foreground/80 text-foreground/60">Films</a>
+                </div>
+                    <button id="themeToggle"
+                        class="inline-flex items-center justify-center rounded-md w-9 h-9 border hover:bg-accent hover:text-accent-foreground">
+                        <svg class="h-[1.2rem] w-[1.2rem] rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0 dark-icon"
+                            fill="currentColor" viewBox="0 0 24 24">
+                            <path
+                                d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m12.728 0l-.707-.707M6.343 6.343l-.707-.707M12 5a7 7 0 100 14 7 7 0 000-14z" />
+                        </svg>
+                        <svg class="absolute h-[1.2rem] w-[1.2rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100 light-icon"
+                            fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+                        </svg>
+                    </button>
+                <button id="menuToggle" aria-label="Toggle menu" aria-expanded="false" class="md:hidden inline-flex items-center justify-center rounded-md w-9 h-9 border hover:bg-accent hover:text-accent-foreground">
+                    <svg id="menuIconOpen" class="h-[1.2rem] w-[1.2rem]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" /></svg>
+                    <svg id="menuIconClose" class="hidden h-[1.2rem] w-[1.2rem]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 6l12 12M6 18L18 6" /></svg>
+                </button>
+                </div>
+            </nav>
+        </div>
+    <div id="mobileMenu" class="hidden md:hidden border-t bg-background">
+            <div class="container mx-auto px-4 py-3 flex flex-col gap-1 text-sm font-medium">
+                <a href="/" class="px-2 py-2 rounded-md hover:bg-accent text-foreground/70">Blog</a>
+                <a href="/tools/index.html" class="px-2 py-2 rounded-md hover:bg-accent text-foreground/70">Tools</a>
+                <a href="/tags.html" class="px-2 py-2 rounded-md hover:bg-accent text-foreground/70">Tags</a>
+                <a href="/about.html" class="px-2 py-2 rounded-md hover:bg-accent text-foreground/70">About</a>
+                <a href="/my_works.html" class="px-2 py-2 rounded-md hover:bg-accent text-foreground/70">Works</a>
+                <a href="/films.html" class="px-2 py-2 rounded-md hover:bg-accent text-foreground/70">Films</a>
+            </div>
+        </div>
+    </header>
+    <script>
+        (function () {
+            var btn = document.getElementById("menuToggle");
+            var menu = document.getElementById("mobileMenu");
+            var iconOpen = document.getElementById("menuIconOpen");
+            var iconClose = document.getElementById("menuIconClose");
+            if (!btn || !menu) return;
+            btn.addEventListener("click", function () {
+                var open = menu.classList.toggle("hidden") === false;
+                btn.setAttribute("aria-expanded", String(open));
+                if (iconOpen) iconOpen.classList.toggle("hidden", open);
+                if (iconClose) iconClose.classList.toggle("hidden", !open);
+            });
+        })();
+    </script>
+
+    <main class="container mx-auto py-10 px-4 max-w-5xl">
+        
+        <div class="mb-10 overflow-hidden rounded-xl border bg-muted">
+            <img src="/assets/images/case-proxy/hero.jpg" alt="When a Flash-Sale Push Campaign Used Every Connection Slot on Our PostgreSQL Instance" class="aspect-video w-full object-cover transition-all hover:scale-105">
+            <div class="p-2 text-center text-xs text-muted-foreground italic border-t bg-background">
+                Image source: Generated with Codex
+            </div>
+        </div>
+        
+        <article class="prose dark:prose-invert max-w-none">
+            <article class="blog-post">
+    <h1>When a Flash-Sale Push Campaign Used Every Connection Slot on Our PostgreSQL Instance</h1>
+    <div class="meta mb-4">December 7, 2026</div>
+
+    <div class="content">
+        <figure class="figure my-4">
+            <img src="/assets/images/case-proxy/hero.jpg" alt="Sketchboard doodle: a swarm of lambda icons stampedes toward one narrow gate in front of a database marked with a red X, a thermometer at 901 and an alarm bell" class="img-fluid rounded">
+        </figure>
+
+        <h2>Introduction</h2>
+        <p>
+            Picture a ticketing platform. One PostgreSQL instance on Amazon RDS serves most of its services. At noon on a sale day, for about five minutes, every service on it had database connections rejected. The cause was not slow queries or a lack of CPU. The instance ran out of connection slots.
+        </p>
+        <p>
+            This article explains what happened, the evidence behind the conclusion, what was changed in code, and why the team adopted RDS Proxy. All times are UTC.
+        </p>
+
+        <h2>What happened</h2>
+        <ul>
+            <li>Open connections rose from about 180 to about 880. The instance limit (<code>max_connections</code>) is 901.</li>
+            <li>2,640 connections were rejected between 12:01:12 and 12:05:50.</li>
+            <li>Peak CPU was only about 24%, while average active sessions peaked at about 17 on a 2 vCPU instance.</li>
+        </ul>
+        <p>
+            At 12:00 a marketing push campaign started. Within two minutes, open connections went from about 180 to about 880 and stayed there until about 12:07. Every service on the instance got "too many connections" errors. The orders service took 71% of the rejections and returned HTTP 5XX, so it looked like the culprit. It was not.
+        </p>
+
+        <h3>Timeline</h3>
+        <table class="table table-bordered">
+            <thead><tr><th>Time</th><th>Event</th></tr></thead>
+            <tbody>
+                <tr><td>11:55 – 11:59</td><td>Normal: about 180 open connections. The catalog service made about 4 new connections per minute.</td></tr>
+                <tr><td>12:00</td><td>Push campaign starts. The payload-builder Lambda goes from 3 to 168 concurrent in one minute, the catalog lookup Lambda from 1 to 142.</td></tr>
+                <tr><td>12:00:50</td><td>101 catalog cold starts in 10 seconds. New connections jump to 790 per minute.</td></tr>
+                <tr><td>12:01:12</td><td>First rejected connection. The catalog service logs "failed to initialize database".</td></tr>
+                <tr><td>12:02 – 12:05</td><td>Rejections spread to every service. Open connections stay at 850 to 880, just under the limit.</td></tr>
+                <tr><td>12:05:50</td><td>Last rejection. Connections start to fall (about 700 at 12:08).</td></tr>
+            </tbody>
+        </table>
+
+        <figure class="figure my-4">
+            <img src="/assets/images/case-proxy/02-lambda-concurrency.svg" alt="Lambda concurrent executions for the catalog lookup and campaign payload builder functions, 11:55 to 12:10 UTC" class="img-fluid border rounded">
+            <figcaption class="figure-caption mt-2">Lambda concurrent executions, 11:55 to 12:10 UTC (maximum per minute). Illustrative chart; function names changed.</figcaption>
+        </figure>
+
+        <h2>Evidence</h2>
+        <p>
+            The team used five sources. The conclusion rests on which database user's connection rate changed first, plus the code. Where a source cannot prove something, we say so.
+        </p>
+        <table class="table table-bordered">
+            <thead><tr><th>Source</th><th>What it showed</th><th>Limit</th></tr></thead>
+            <tbody>
+                <tr><td>PostgreSQL log (<code>log_connections</code>)</td><td><code>svc_catalog</code> went from about 4 to 790, then about 1,380 new connections per minute before the first rejection. Other users stayed at their normal rate.</td><td><code>log_disconnections</code> was off, so we cannot see how long connections were held.</td></tr>
+                <tr><td>Database Insights</td><td>CPU peaked near 24% and IO latency stayed under 2 ms, but average active sessions peaked at about 17 against 2 vCPUs. Almost all of that load came from <code>svc_catalog</code>.</td><td>Measures active load, not idle connections.</td></tr>
+                <tr><td>Lambda concurrency metrics</td><td>The payload builder and catalog Lambdas scaled up in the same minute as the campaign.</td><td>Does not show who called whom.</td></tr>
+                <tr><td>Catalog service Lambda logs</td><td>212 environments, 211 cold starts, median cold start 6.9 s (maximum 10 s, the init limit). 301 of 760 invocations timed out at 3,000 ms.</td><td>We do not know which layer retried.</td></tr>
+                <tr><td>Catalog service source code</td><td>Two pools opened at cold start, no connect timeout, no pool limits on the write pool, idle connections kept up to an hour.</td><td>Code shows behavior, not what ran at that minute.</td></tr>
+            </tbody>
+        </table>
+
+        <figure class="figure my-4">
+            <img src="/assets/images/case-proxy/03-db-load-by-user.svg" alt="Average active sessions by database user, 11:57 to 12:07 UTC" class="img-fluid border rounded">
+            <figcaption class="figure-caption mt-2">Database load by user. The purple bars are the catalog service. Illustrative chart; names changed.</figcaption>
+        </figure>
+
+        <h3>It was not a one-off</h3>
+        <p>
+            Looking back 10 days, the daily peak of open connections reached 871 on 9 October and 884 on 14 October. The limit is 901. The team was within 3% of the limit twice in one week, and the first time nobody noticed. On a normal day the peak was 300 to 540. The 9 October peak could not be investigated, because database logs were kept for only 3 days.
+        </p>
+        <figure class="figure my-4">
+            <img src="/assets/images/case-proxy/01-connections-10d.svg" alt="DatabaseConnections over 10 days with two spikes close to max_connections" class="img-fluid border rounded">
+            <figcaption class="figure-caption mt-2"><code>DatabaseConnections</code>, 6 to 15 October (5-minute maximum). Two spikes close to the limit. Illustrative chart.</figcaption>
+        </figure>
+
+        <h2>Cause</h2>
+        <p>
+            The campaign job loops over recipients and invokes a payload-builder Lambda once per recipient, asynchronously. Each builder asks the pricing API for the current price, and the API looks the item up in the catalog service. Nothing limited that loop, so the number of recipients became the number of concurrent Lambda environments (about 236).
+        </p>
+        <p>
+            Every new catalog environment runs <code>main()</code> before it serves a request. That opened a write pool and a read pool. In production both pointed to the same database, so every environment held at least two connections. Four details made it worse:
+        </p>
+        <table class="table table-bordered">
+            <thead><tr><th>Finding</th><th>Effect</th></tr></thead>
+            <tbody>
+                <tr><td>No <code>connect_timeout</code> in the connection string</td><td>A slow connect ran until the 10-second init limit. Lambda then reset the environment and connected again, so timeouts multiplied the connections.</td></tr>
+                <tr><td>Read pool allowed 150 open / 75 idle, idle for 1 hour; write pool had no limits</td><td>Idle connections were held for the whole life of the environment. A frozen environment cannot close them.</td></tr>
+                <tr><td>The error from the read-replica resolver setup was ignored</td><td>Setup failures were hidden (97 occurrences in the logs).</td></tr>
+                <tr><td>No reserved concurrency, no pooler, no per-role connection limit</td><td>Nothing stopped one service from taking every slot.</td></tr>
+            </tbody>
+        </table>
+
+        <h3>Why not the orders service?</h3>
+        <table class="table table-bordered">
+            <thead><tr><th>Minute (UTC)</th><th><code>svc_catalog</code></th><th><code>svc_orders</code></th></tr></thead>
+            <tbody>
+                <tr><td>11:59 (before)</td><td>none</td><td>390</td></tr>
+                <tr><td><b>12:01</b></td><td><b>790</b></td><td>372</td></tr>
+                <tr><td><b>12:02</b></td><td><b>1,380</b></td><td>381</td></tr>
+                <tr><td>12:03</td><td>260</td><td>702</td></tr>
+            </tbody>
+        </table>
+        <p>
+            The orders service held its normal rate (300 to 400 new connections per minute) through the start of the spike. It rose only at 12:03, after connections were already running out, which fits it retrying rejected connections immediately. That made the outage worse but did not start it.
+        </p>
+        <p>
+            <strong>Not verified:</strong> how many connections each user <em>held</em> at the peak (no disconnect log), who scheduled the campaign at that size, and which layer retried the lookups.
+        </p>
+
+        <h2>Workaround: fix the code first</h2>
+        <p>
+            Before adding infrastructure the team fixed the connection handling in the catalog service, because a proxy does not make a service's own connection handling correct.
+        </p>
+        <table class="table table-bordered">
+            <thead><tr><th></th><th>Before</th><th>After</th></tr></thead>
+            <tbody>
+                <tr><td>Write pool</td><td>no limits</td><td>1 open, 1 idle, idle 60 s, lifetime 5 min</td></tr>
+                <tr><td>Read pool</td><td>150 open, 75 idle, idle 1 hour</td><td>same limits, created only when the read host differs from the write host</td></tr>
+                <tr><td>Connect timeout</td><td>none (up to the 10 s init limit)</td><td>3 s, in the shared connection builder</td></tr>
+                <tr><td>Setup errors</td><td>logged, then continued with a nil database</td><td>returned</td></tr>
+                <tr><td>ORM log level</td><td>Info (full SQL, including personal data)</td><td>Warn</td></tr>
+            </tbody>
+        </table>
+
+        <h3>Checking it in staging</h3>
+        <p>
+            After deploying to staging, the team called a read-only function and counted connections with <code>pg_stat_activity</code> and CloudWatch.
+        </p>
+        <table class="table table-bordered">
+            <thead><tr><th>Test</th><th>Result</th></tr></thead>
+            <tbody>
+                <tr><td>One new Lambda environment</td><td>idle connections for the user went from 12 to <b>13</b>: one connection per environment</td></tr>
+                <tr><td>40 simultaneous calls</td><td>connections went from 4 to 38 while 36 environments ran concurrently, about one per environment</td></tr>
+                <tr><td>After the burst</td><td>38 connections stayed open for about 5 minutes, then fell to 14</td></tr>
+            </tbody>
+        </table>
+        <figure class="figure my-4">
+            <img src="/assets/images/case-proxy/04-staging-burst.svg" alt="Staging DatabaseConnections during the burst test" class="img-fluid border rounded">
+            <figcaption class="figure-caption mt-2">Staging <code>DatabaseConnections</code> during the burst test, 14:00 to 14:20 UTC (1-minute maximum). Illustrative chart.</figcaption>
+        </figure>
+
+        <h3>What the fix does not solve</h3>
+        <ul>
+            <li><strong>Idle connections are still not released quickly.</strong> The pool drops idle connections after 60 seconds, but a frozen Lambda environment cannot run that cleanup. In staging the team found one connection that had been idle for 40 days, left by an environment that no longer existed. Nothing on the server closes dead sessions (<code>idle_session_timeout</code> was unset).</li>
+            <li><strong>A burst is only halved.</strong> 300 new environments still open about 300 connections. Only limiting concurrency, or a proxy, bounds the total.</li>
+            <li><strong>A gap in the change itself.</strong> The 3-second connect timeout reached only 3 of the 41 handlers. 38 handlers build their own connection string and had none.</li>
+        </ul>
+
+        <figure class="figure my-4">
+            <img src="/assets/images/case-proxy/proxy-queue.jpg" alt="Sketchboard doodle: lambda icons flow into an RDS Proxy funnel that feeds a few connections to a healthy database with a green check mark" class="img-fluid rounded">
+        </figure>
+
+        <h2>Why RDS Proxy</h2>
+        <p>
+            RDS Proxy sits between the application and the database. Applications open many cheap connections to the proxy. The proxy keeps a small pool of real database connections and lends one to a client only while a transaction runs. A burst of Lambdas then queues at the proxy instead of taking database slots, and the proxy closes idle client connections after a timeout you set.
+        </p>
+        <h3>What it does not do</h3>
+        <ul>
+            <li><strong>Session pinning.</strong> Some operations (session-level advisory locks, named prepared statements, cursors held across transactions) tie a client to one database connection, which removes the sharing benefit.</li>
+            <li><strong>Queued requests can still time out.</strong> Lambdas time out at 3 seconds, so connect timeouts, retries with backoff and reserved concurrency are still needed.</li>
+            <li><strong>Latency.</strong> It adds a hop. The measurements are below.</li>
+        </ul>
+        <h3>Cost estimate</h3>
+        <table class="table table-bordered">
+            <thead><tr><th>Item</th><th>Per month</th></tr></thead>
+            <tbody>
+                <tr><td>RDS Proxy: 2 vCPU × 730 h × $0.015 to 0.018</td><td>$22 – 26</td></tr>
+                <tr><td>Secrets Manager (11 proxy secrets, one per DB user, × $0.40)</td><td>about $4.40</td></tr>
+                <tr><td><b>Total</b></td><td><b>about $27 – 31</b></td></tr>
+            </tbody>
+        </table>
+        <p>
+            The $0.015 per vCPU-hour is the US East price plus about 20% for a non-US region, which is an assumption. For comparison, doubling the instance size would add about $160 per month and does not remove the cause.
+        </p>
+
+        <h2>How the rollout went</h2>
+        <p>
+            The team built one proxy per environment (dev, staging, production) and moved one app at a time. A script switches an app by changing the database host its functions or ECS services use, and switches it back the same way. For Lambda apps they first moved 2 or 3 functions with steady traffic (a canary), checked the proxy log and the function logs, and then moved the rest. ECS services were moved by updating the host in their secret and forcing a new deployment. Production took two days (27 and 28 October), starting with the catalog service.
+        </p>
+        <table class="table table-bordered">
+            <thead><tr><th>Success criterion</th><th>Target</th><th>Result</th></tr></thead>
+            <tbody>
+                <tr><td>Connection-slot errors</td><td>0, and database connections stay below the proxy pool</td><td>0 so far; database connections about 90 against a pool cap of 676</td></tr>
+                <tr><td>Pinned connections</td><td>below 20% of database connections</td><td>1 or 2 of about 44 (under 5%)</td></tr>
+                <tr><td>Latency</td><td>p95 not more than 50 ms worse than direct</td><td>query p95 2.2 ms; time waiting for a pooled connection (borrow) p95 0.1 ms, p99 0.31 ms</td></tr>
+                <tr><td>Rollback</td><td>restored within 5 minutes</td><td>done once (see problems below); logins worked again right after</td></tr>
+            </tbody>
+        </table>
+        <p>
+            There is no p95 from before the proxy to compare against, but the proxy's own wait is far below the 50 ms budget.
+        </p>
+
+        <h2>Results in production</h2>
+        <table class="table table-bordered">
+            <thead><tr><th>Metric</th><th>Before (direct)</th><th>After (proxy)</th></tr></thead>
+            <tbody>
+                <tr><td>Open database connections</td><td>about 210 on 25 Oct (normal load)</td><td>80 to 95 with every app moved</td></tr>
+                <tr><td>Client vs database connections at the proxy</td><td>n/a</td><td>up to 156 clients on 44 database connections</td></tr>
+                <tr><td>Daily median database connections</td><td>198 (24 Oct), 187 (25 Oct)</td><td>66 (30 and 31 Oct)</td></tr>
+                <tr><td>Pinned connections</td><td>n/a</td><td>1 or 2, all from the reporting app</td></tr>
+                <tr><td>Query latency (30 to 31 Oct)</td><td>no metric before the proxy</td><td>p95 2.2 ms (p99 3.9 ms); borrow p95 0.1 ms (p99 0.31 ms)</td></tr>
+                <tr><td>Busiest hour, query p95</td><td>n/a</td><td>1.8 to 2.7 ms</td></tr>
+                <tr><td>Nightly 02:00 report job, extra database connections</td><td>+95 (24 Oct), +58 (25 Oct), +240 to a peak of 460 (27 Oct)</td><td>+31 (30 Oct), +39 (31 Oct)</td></tr>
+                <tr><td>Peak connections in a burst like 14 Oct</td><td>about 880</td><td>not tested at that scale in production; capped at 676 by design</td></tr>
+            </tbody>
+        </table>
+        <p>
+            The pool cap of 676 is 75% of <code>max_connections</code> (901), which leaves about 225 slots for admin sessions and migrations.
+        </p>
+        <figure class="figure my-4">
+            <img src="/assets/images/case-proxy/07-prod-connections-before-after.svg" alt="Production database connections before and after RDS Proxy" class="img-fluid border rounded">
+            <figcaption class="figure-caption mt-2">Production database connections, 24 Oct to 2 Nov (hourly maximum). The big drop on 28 Oct is the last apps moving to the proxy. The spike of 460 on 27 Oct is the nightly job; after the move the same job adds only 31 to 39 connections. Illustrative chart.</figcaption>
+        </figure>
+
+        <h3>Burst test in dev</h3>
+        <p>
+            Before production the team ran a small direct-versus-proxy burst in dev, using a dry run of a cleanup function so nothing was deleted.
+        </p>
+        <table class="table table-bordered">
+            <thead><tr><th></th><th>Direct</th><th>Proxy</th><th>Proxy</th></tr></thead>
+            <tbody>
+                <tr><td>Calls at the same time</td><td>15</td><td>15</td><td>40</td></tr>
+                <tr><td>Lambda environments at once</td><td>14</td><td>15</td><td>40</td></tr>
+                <tr><td>Errors</td><td>0</td><td>0</td><td>0</td></tr>
+                <tr><td>Median latency</td><td>0.24 s</td><td>0.31 s</td><td>0.21 s</td></tr>
+                <tr><td>Database connections opened</td><td><b>+11</b></td><td>1 → 4 (+3)</td><td>4 → 10 (+6)</td></tr>
+                <tr><td>Pinned connections</td><td>n/a</td><td>0</td><td>0</td></tr>
+            </tbody>
+        </table>
+        <p>
+            Direct, each Lambda environment held its own database connection. Through the proxy, 40 environments shared 10. TLS and SCRAM login worked with the existing <code>pgx</code> driver, with no code change. Limits: this was dev, one run each, and medians rather than p95, so the latency difference is within noise. One number is unexplained: the proxy's <code>ClientConnections</code> peaked at 8, where about 40 was expected.
+        </p>
+        <figure class="figure my-4">
+            <img src="/assets/images/case-proxy/05-dev-proxy-client-vs-db.svg" alt="Proxy metrics: ClientConnections versus DatabaseConnections during the dev burst" class="img-fluid border rounded">
+            <figcaption class="figure-caption mt-2">Dev proxy, 12:15 to 12:40 UTC (1-minute maximum). The 15-call burst took database connections from 1 to 4, and the 40-call burst took them to 10. Illustrative chart.</figcaption>
+        </figure>
+
+        <h3>Pinning and latency in production</h3>
+        <p>
+            The nightly 02:00 report job is the best real burst the team has. Before the proxy it added 58 to 240 connections to the database, peaking at 460. Through the proxy it adds 31 to 39 on the instance, and the proxy's own pool grows by only 20 to 24 for one minute. The slowest borrow in that minute was 240 ms on one night and 71 ms on the next, with no errors.
+        </p>
+        <figure class="figure my-4">
+            <img src="/assets/images/case-proxy/06-proxy-pinning-and-latency.svg" alt="Proxy metrics: pinned connections, query latency and borrow latency" class="img-fluid border rounded">
+            <figcaption class="figure-caption mt-2">Production proxy, 31 Oct to 1 Nov (5-minute periods). Pinned sessions are 1 most of the time and 3 at most. Average query latency has a median of 1.3 ms. Average borrow latency has a median of about 40 µs, with a spike at 02:00 each night when the report job opens a burst of connections. Illustrative chart.</figcaption>
+        </figure>
+
+        <h2>Problems after adoption</h2>
+        <h3>One app could not log in to the proxy</h3>
+        <ul>
+            <li><strong>What happened.</strong> For 28 minutes the proxy log showed 47 "authentication failed" errors for one app's database user. The Lambda error count stayed at 0, because the app catches database errors, so nothing in the usual dashboards showed it.</li>
+            <li><strong>Why.</strong> The proxy keeps each user's password in its own secret. The switch script filled that secret from a <code>DATABASE_PASSWORD</code> variable, but the app connects with the password inside its connection string, and the two were different. The variable was stale and unused.</li>
+            <li><strong>What the team did.</strong> Rolled the app back to the direct connection. Changed the script to read the password from the connection string the app really uses, to warn when the two differ, and to correct an existing proxy secret when it does not match. Then moved the app again with a 2-function canary.</li>
+            <li><strong>What changed.</strong> 0 failed logins since. A CloudWatch alarm on failed proxy logins (<code>ClientConnectionsSetupFailedAuth</code>) now emails the team, and a second alarm fires at 600 database connections.</li>
+        </ul>
+        <h3>Pinned sessions from a Rails reporting app</h3>
+        <ul>
+            <li><strong>What happened.</strong> 120 pinned sessions in 30 minutes, all from the reporting app. At any moment only 1 or 2 connections are pinned.</li>
+            <li><strong>Why.</strong> Rails uses named prepared statements by default. A prepared statement ties the client to one database connection.</li>
+            <li><strong>What the team did.</strong> Nothing yet; the effect is small. The fix is <code>prepared_statements: false</code> in that app's <code>database.yml</code>.</li>
+        </ul>
+        <p>
+            What the team expected and did not see: no pinning from <code>SET TIME ZONE</code> (the database already runs in UTC), and no md5 vs SCRAM password problems.
+        </p>
+
+        <h2>Summary</h2>
+        <table class="table table-bordered">
+            <thead><tr><th>What went well</th><th>What did not</th></tr></thead>
+            <tbody>
+                <tr><td>The cause and the user are known, shown by the log and the code.<br>The code fix is verified in staging (one connection per environment).<br>Every app now reaches the database through the proxy; open connections fell from about 210 to about 90, and the proxy pool is capped at 676.<br>Canaries and a per-app rollback script limited the one login problem to one app.</td><td>The code fix alone does not bound a burst and does not close dead sessions.<br>Log retention was too short: the 9 Oct peak could not be investigated.<br>A stale password variable broke logins for one app for 28 minutes, and the Lambda error metric did not show it.<br>Prepared statements pin sessions.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</article>
+        </article>
+    </main>
+
+    <footer class="border-t py-8 mt-auto">
+        <div class="container mx-auto px-4 max-w-5xl flex flex-col md:flex-row justify-between items-center gap-4">
+            <p class="text-sm text-muted-foreground">© 2026 M Yusuf</p>
+            <div class="flex items-center gap-4 text-muted-foreground">
+                <a href="https://github.com/myusufid" target="_blank" class="hover:text-foreground"><svg class="h-5 w-5"
+                        fill="currentColor" viewBox="0 0 24 24">
+                        <path
+                            d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+                    </svg></a>
+                <a href="https://linkedin.com/in/m-yusuf" target="_blank" class="hover:text-foreground"><svg
+                        class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
+                        <path
+                            d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.761 0 5-2.239 5-5v-14c0-2.761-2.239-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z" />
+                    </svg></a>
+            </div>
+        </div>
+    </footer>
+
+    <script src="/script.js"></script>
+</body>
+
+</html>
